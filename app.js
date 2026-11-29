@@ -229,37 +229,92 @@ function confirmDeleteTransaction(saleIdsStr) {
 
 function openEditTransaction(saleIdsStr) {
   state._editTransactionIds = saleIdsStr;
+  state._editRemoved = [];   // itens marcados para remover nesta edição
   state.modal = 'editTransaction';
+  render();
+}
+
+// Marca/desmarca um item da venda para ser removido ao salvar
+function toggleRemoveItem(saleId) {
+  if (!state._editRemoved) state._editRemoved = [];
+  const i = state._editRemoved.indexOf(saleId);
+  if (i >= 0) state._editRemoved.splice(i, 1);
+  else state._editRemoved.push(saleId);
+  // Guarda o que já foi digitado para não perder ao re-renderizar
+  const ids = state._editTransactionIds?.split(',') || [];
+  state._editDraft = {};
+  ids.forEach((id, idx) => {
+    const d = document.getElementById('et-desc-' + idx);
+    const t = document.getElementById('et-total-' + idx);
+    if (d || t) state._editDraft[id] = { desc: d ? d.value : undefined, total: t ? t.value : undefined };
+  });
   render();
 }
 
 async function saveEditTransaction() {
   const ids = state._editTransactionIds?.split(',') || [];
+  const removidos = state._editRemoved || [];
   const parcels = parseInt(document.getElementById('et-parcels')?.value) || 1;
   const dayRaw = document.getElementById('et-day')?.value;
   const day = dayRaw === 'aberto' ? 30 : parseInt(dayRaw);
   const method = document.getElementById('et-method')?.value || 'pix';
   const startMonthOffset = parseInt(document.getElementById('et-offset')?.value ?? '1');
 
+  const restantes = ids.filter(id => !removidos.includes(id));
+
+  // Remover tudo seria apagar a venda inteira: pedir para usar o botão certo
+  if (restantes.length === 0) {
+    showToast('Para apagar a venda toda, use "Excluir venda"', '#C68A00');
+    return;
+  }
+
+  // Nome vazio num item que fica: avisa em vez de restaurar o nome antigo sem dizer nada
+  for (let i = 0; i < ids.length; i++) {
+    if (removidos.includes(ids[i])) continue;
+    const desc = document.getElementById('et-desc-' + i)?.value?.trim();
+    if (!desc) { showToast('Preencha o nome do produto ou toque em Remover', '#A32D2D'); return; }
+  }
+
   try {
     for (let i = 0; i < ids.length; i++) {
-      const sale = state.sales.find(s => s.id === ids[i]);
+      const saleId = ids[i];
+
+      // Item marcado para remover: apaga a venda (e suas parcelas) de verdade
+      if (removidos.includes(saleId)) {
+        await DB.deleteSale(saleId);
+        state.sales = state.sales.filter(s => s.id !== saleId);
+        state.payments = state.payments.filter(p => p.sale_id !== saleId);
+        continue;
+      }
+
+      const sale = state.sales.find(s => s.id === saleId);
       if (!sale) continue;
-      const desc = document.getElementById('et-desc-' + i)?.value?.trim() || sale.description;
-      const total = parseFloat(document.getElementById('et-total-' + i)?.value) || sale.total;
+      const desc = document.getElementById('et-desc-' + i)?.value?.trim();
+      const totalRaw = document.getElementById('et-total-' + i)?.value;
+      const total = (totalRaw !== '' && totalRaw !== null && totalRaw !== undefined && !isNaN(parseFloat(totalRaw)))
+        ? parseFloat(totalRaw) : sale.total;
       const parcelValue = Math.floor(total / parcels);
 
-      const updated = await DB.updateSale(ids[i], { description: desc, total, parcels, parcel_value: parcelValue, start_day: day, start_month_offset: startMonthOffset, payment_method: method });
-      const idx = state.sales.findIndex(s => s.id === ids[i]);
+      const updated = await DB.updateSale(saleId, { description: desc, total, parcels, parcel_value: parcelValue, start_day: day, start_month_offset: startMonthOffset, payment_method: method });
+      const idx = state.sales.findIndex(s => s.id === saleId);
       if (idx >= 0) state.sales[idx] = updated;
 
       // Sync payment rows: create missing ones if parcels increased
-      const existing = state.payments.filter(p => p.sale_id === ids[i]).map(p => p.parcel_index);
-      const created = await DB.ensurePaymentRows(ids[i], parcels, existing);
+      const existing = state.payments.filter(p => p.sale_id === saleId).map(p => p.parcel_index);
+      const created = await DB.ensurePaymentRows(saleId, parcels, existing);
       if (created && created.length > 0) state.payments.push(...created);
     }
+
+    // Recarrega do banco para a tela refletir exatamente o que ficou gravado
+    state.sales = await DB.getSales();
+    await reloadPayments();
+
+    state._editRemoved = [];
+    state._editDraft = {};
     closeModal();
-    showToast('Venda atualizada!');
+    showToast(removidos.length > 0
+      ? `Venda atualizada · ${removidos.length} ${removidos.length > 1 ? 'itens removidos' : 'item removido'}`
+      : 'Venda atualizada!');
   } catch (e) {
     showToast('Erro ao salvar.', '#A32D2D');
     console.error(e);
@@ -3139,12 +3194,21 @@ function renderModal() {
       return `<div class="modal-overlay" onclick="closeModal()">
         <div class="modal-sheet" onclick="event.stopPropagation()" style="max-height:85vh">
           <div class="modal-title">Editar venda</div>
-          ${txSales.map((s, i) => `
-            <div style="background:#f9f9f9;border-radius:10px;padding:10px;margin-bottom:8px">
-              <div class="form-group" style="margin-bottom:8px"><label class="form-label">Produto ${i + 1}</label><input class="form-input" id="et-desc-${i}" value="${s.description}" /></div>
-              <div class="form-group" style="margin-bottom:0"><label class="form-label">Total (R$)</label><input class="form-input" id="et-total-${i}" type="number" inputmode="decimal" value="${s.total}" /></div>
-            </div>
-          `).join('')}
+          ${txSales.map((s, i) => {
+            const removido = (state._editRemoved || []).includes(s.id);
+            const draft = (state._editDraft || {})[s.id] || {};
+            const vDesc = draft.desc !== undefined ? draft.desc : s.description;
+            const vTotal = draft.total !== undefined ? draft.total : s.total;
+            return `
+            <div style="background:${removido ? '#fdf0f0' : '#f9f9f9'};border:1px solid ${removido ? '#E3B5B5' : 'transparent'};border-radius:10px;padding:10px;margin-bottom:8px;${removido ? 'opacity:.65' : ''}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <span style="font-size:12px;color:#888;font-weight:500">Produto ${i + 1}${removido ? ' · será removido' : ''}</span>
+                <button onclick="toggleRemoveItem('${s.id}')" style="background:none;border:none;color:${removido ? '#3B6D11' : '#A32D2D'};font-size:12px;font-weight:600;cursor:pointer;padding:2px 4px">${removido ? 'Desfazer' : 'Remover'}</button>
+              </div>
+              <div class="form-group" style="margin-bottom:8px"><input class="form-input" id="et-desc-${i}" value="${String(vDesc).replace(/"/g, '&quot;')}" ${removido ? 'disabled' : ''} style="${removido ? 'text-decoration:line-through;color:#999' : ''}" /></div>
+              <div class="form-group" style="margin-bottom:0"><label class="form-label">Total (R$)</label><input class="form-input" id="et-total-${i}" type="number" inputmode="decimal" value="${vTotal}" ${removido ? 'disabled' : ''} style="${removido ? 'text-decoration:line-through;color:#999' : ''}" /></div>
+            </div>`;
+          }).join('')}
           <div class="form-group">
             <label class="form-label">Parcelas</label>
             <select class="form-input" id="et-parcels">

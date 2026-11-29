@@ -104,14 +104,6 @@ const DB = {
     return data;
   },
 
-  async deleteSale(id) {
-    const { error } = await getClient()
-      .from('sales')
-      .delete()
-      .eq('id', id);
-    if (error) throw error;
-  },
-
   // ---------- PAYMENTS ----------
 
   // ---------- PAYMENT LOG (histórico de cada pagamento recebido) ----------
