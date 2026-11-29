@@ -2262,11 +2262,11 @@ function renderHome() {
         return `
           <div class="home-day-summary">
             <div class="home-day-stats">
-              <div class="home-day-stat" onclick="state.modal='vendasDia';render()" style="cursor:pointer">
+              <div class="home-day-stat" onclick="openVendasDia()" style="cursor:pointer">
                 <div class="home-day-stat-num">${numVendas}</div>
                 <div class="home-day-stat-label">vendas</div>
               </div>
-              <div class="home-day-stat" onclick="state.modal='vendasDia';render()" style="cursor:pointer">
+              <div class="home-day-stat" onclick="openVendasDia()" style="cursor:pointer">
                 <div class="home-day-stat-num" style="color:#3B6D11">R$ ${totalHoje.toLocaleString('pt-BR')}</div>
                 <div class="home-day-stat-label">vendido</div>
               </div>
@@ -2592,6 +2592,28 @@ function renderAgenda() {
         `).join('')}
       </div>
     </div>`;
+}
+
+function openVendasDia() {
+  state._vendasDiaDate = new Date();   // abre sempre no dia de hoje
+  state.modal = 'vendasDia';
+  render();
+}
+
+function vendasDiaNav(dir) {
+  const d = state._vendasDiaDate || new Date();
+  const novoMes = new Date(d.getFullYear(), d.getMonth() + dir, 1);
+  // Mantém o mesmo dia quando existir no mês novo; senão usa o último dia
+  const diasNoMes = new Date(novoMes.getFullYear(), novoMes.getMonth() + 1, 0).getDate();
+  novoMes.setDate(Math.min(d.getDate(), diasNoMes));
+  state._vendasDiaDate = novoMes;
+  render();
+}
+
+function vendasDiaSelect(dia) {
+  const d = state._vendasDiaDate || new Date();
+  state._vendasDiaDate = new Date(d.getFullYear(), d.getMonth(), dia);
+  render();
 }
 
 function agendaNav(dir) {
@@ -3379,44 +3401,94 @@ function renderModal() {
 
   if (state.modal === 'vendasDia') {
     const today = new Date();
-    const vendasHoje = state.sales.filter(s => {
+    const sel = state._vendasDiaDate || today;
+    const selY = sel.getFullYear(), selM = sel.getMonth(), selD = sel.getDate();
+    const meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    const diasSem = ['D','S','T','Q','Q','S','S'];
+
+    // Vendas do mês visível, agrupadas por dia (para os pontinhos)
+    const vendasPorDia = {};
+    state.sales.forEach(s => {
       const d = new Date(s.created_at);
-      return d.getDate() === today.getDate() && d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear();
+      if (d.getMonth() === selM && d.getFullYear() === selY) {
+        vendasPorDia[d.getDate()] = (vendasPorDia[d.getDate()] || 0) + 1;
+      }
     });
-    const totalHoje = vendasHoje.reduce((a, s) => a + s.total, 0);
-    // Group by transaction
+
+    const firstDay = new Date(selY, selM, 1).getDay();
+    const daysInMonth = new Date(selY, selM + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < firstDay; i++) cells.push('');
+    for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+    const isToday = d => d === today.getDate() && selM === today.getMonth() && selY === today.getFullYear();
+
+    // Vendas do dia selecionado
+    const vendasDia = state.sales.filter(s => {
+      const d = new Date(s.created_at);
+      return d.getDate() === selD && d.getMonth() === selM && d.getFullYear() === selY;
+    });
+    const totalDia = vendasDia.reduce((a, s) => a + (Number(s.total) || 0), 0);
+
+    // Agrupa por transação (mesma cliente, mesmo minuto)
     const txGroups = {};
-    vendasHoje.forEach(s => {
+    vendasDia.forEach(s => {
       const t = new Date(s.created_at);
       const key = `${t.getFullYear()}-${t.getMonth()}-${t.getDate()}-${t.getHours()}-${t.getMinutes()}`;
       if (!txGroups[key]) txGroups[key] = { sales: [], contact: getContact(s.contact_id) };
       txGroups[key].sales.push(s);
     });
     const txList = Object.values(txGroups);
+    const ehHoje = selD === today.getDate() && selM === today.getMonth() && selY === today.getFullYear();
+
     return `<div class="modal-overlay" onclick="closeModal()">
-      <div class="modal-sheet" onclick="event.stopPropagation()" style="max-height:85vh">
-        <div class="modal-title">Vendas do dia</div>
-        <div class="modal-subtitle">${txList.length} venda${txList.length !== 1 ? 's' : ''} · ${vendasHoje.length} ${vendasHoje.length !== 1 ? 'itens' : 'item'} · Total: R$ ${totalHoje.toLocaleString('pt-BR')}</div>
-        ${txList.length === 0 ? '<div style="text-align:center;color:#aaa;padding:24px 0;font-size:14px">Nenhuma venda registrada hoje.</div>' : `
-          <div style="margin-top:8px">
-            ${txList.map(tx => {
-              const txTotal = tx.sales.reduce((a, s) => a + s.total, 0);
-              const first = tx.sales[0];
-              return `<div style="padding:12px 0;border-bottom:1px solid #f5f5f5">
-                <div style="display:flex;justify-content:space-between;align-items:center">
-                  <div style="font-size:15px;font-weight:500;color:#1a1a1a">${tx.contact?.name || '—'}</div>
-                  <div style="font-size:16px;font-weight:600;color:#1a1a1a">R$ ${txTotal.toLocaleString('pt-BR')}</div>
-                </div>
-                <div style="font-size:12px;color:#888;margin-top:2px">${tx.sales.length} ${tx.sales.length > 1 ? 'itens' : 'item'} · ${first.parcels}x · ${first.payment_method === 'pix' ? 'Pix' : 'Cartão'} · Dia ${first.start_day}</div>
-                ${tx.sales.map(s => `<div style="font-size:13px;color:#555;margin-top:4px">• ${s.description} — R$ ${s.total}</div>`).join('')}
+      <div class="modal-sheet" onclick="event.stopPropagation()" style="max-height:88vh;display:flex;flex-direction:column">
+        <div class="modal-title">Vendas${ehHoje ? ' do dia' : ''}</div>
+
+        <div class="agenda-month-nav" style="padding:4px 0 2px">
+          <button class="agenda-nav-btn" onclick="vendasDiaNav(-1)">‹</button>
+          <span class="agenda-month-label">${meses[selM]} ${selY}</span>
+          <button class="agenda-nav-btn" onclick="vendasDiaNav(1)">›</button>
+        </div>
+        <div class="agenda-cal" style="padding:0 0 8px">
+          <div class="agenda-week-header">
+            ${diasSem.map(d => `<div class="agenda-week-day">${d}</div>`).join('')}
+          </div>
+          <div class="agenda-grid">
+            ${cells.map(d => {
+              if (!d) return '<div class="agenda-cell"></div>';
+              const temVenda = vendasPorDia[d];
+              const selecionado = d === selD;
+              return `<div class="agenda-cell ${isToday(d) ? 'agenda-today' : ''} ${selecionado ? 'agenda-selected' : ''}" onclick="vendasDiaSelect(${d})">
+                <span>${d}</span>
+                ${temVenda ? '<div class="agenda-dot"></div>' : ''}
               </div>`;
             }).join('')}
           </div>
-          <div style="display:flex;justify-content:space-between;padding:16px 0 4px;font-size:16px;font-weight:600;color:#1a1a1a;border-top:2px solid #1a1a1a;margin-top:4px">
-            <span>Total</span>
-            <span>R$ ${totalHoje.toLocaleString('pt-BR')}</span>
-          </div>
-        `}
+        </div>
+
+        <div class="modal-subtitle" style="border-top:1px solid #f0f0f0;padding-top:10px">
+          ${selD}/${String(selM + 1).padStart(2, '0')}/${selY} · ${txList.length} venda${txList.length !== 1 ? 's' : ''} · R$ ${totalDia.toLocaleString('pt-BR')}
+        </div>
+
+        <div style="overflow-y:auto;flex:1;min-height:0;margin-top:4px">
+          ${txList.length === 0 ? '<div style="text-align:center;color:#aaa;padding:24px 0;font-size:14px">Nenhuma venda neste dia.</div>' : txList.map(tx => {
+            const txTotal = tx.sales.reduce((a, s) => a + (Number(s.total) || 0), 0);
+            const first = tx.sales[0];
+            return `<div style="padding:12px 0;border-bottom:1px solid #f5f5f5">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <div style="font-size:15px;font-weight:500;color:#1a1a1a">${tx.contact?.name || '—'}</div>
+                <div style="font-size:16px;font-weight:600;color:#1a1a1a">R$ ${txTotal.toLocaleString('pt-BR')}</div>
+              </div>
+              <div style="font-size:12px;color:#888;margin-top:2px">${tx.sales.length} ${tx.sales.length > 1 ? 'itens' : 'item'} · ${first.parcels}x · ${first.payment_method === 'pix' ? 'Pix' : 'Cartão'} · Dia ${first.start_day}</div>
+              ${tx.sales.map(s => `<div style="font-size:13px;color:#555;margin-top:4px">• ${s.description} · R$ ${s.total}</div>`).join('')}
+            </div>`;
+          }).join('')}
+        </div>
+
+        ${txList.length > 0 ? `<div style="display:flex;justify-content:space-between;padding:12px 0 4px;font-size:16px;font-weight:600;color:#1a1a1a;border-top:2px solid #1a1a1a">
+          <span>Total</span>
+          <span>R$ ${totalDia.toLocaleString('pt-BR')}</span>
+        </div>` : ''}
         <button class="btn-cancel" onclick="closeModal()">Fechar</button>
       </div>
     </div>`;
