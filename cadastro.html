@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Portaria Digital - Pre-cadastro de Visitante</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#eef1f5;color:#1a2230;min-height:100vh;display:flex;flex-direction:column}
+header{background:#0d2a4a;color:#fff;padding:16px 18px;display:flex;align-items:center;gap:12px;padding-top:calc(16px + env(safe-area-inset-top))}
+.logo{width:34px;height:34px;border-radius:8px;background:#1f5fa8;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
+header h1{font-size:15px;font-weight:600;line-height:1.2}
+header p{font-size:11px;opacity:.7;font-weight:400}
+.bar{height:4px;background:#d6dde6}
+.bar>i{display:block;height:100%;background:#1f8a4c;width:0;transition:width .35s ease}
+main{flex:1;display:flex;justify-content:center;padding:18px 16px calc(28px + env(safe-area-inset-bottom))}
+.card{background:#fff;border-radius:16px;box-shadow:0 2px 14px rgba(13,42,74,.08);width:100%;max-width:440px;padding:26px 22px;align-self:flex-start}
+.morador{display:flex;align-items:center;gap:12px;background:#f3f6fa;border:1px solid #e3e9f0;border-radius:12px;padding:12px;margin-bottom:20px}
+.morador .av{width:42px;height:42px;border-radius:50%;background:#1f5fa8;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.morador .t{font-size:11px;color:#6b7788;text-transform:uppercase;letter-spacing:.5px}
+.morador .n{font-size:15px;font-weight:600}
+h2{font-size:20px;line-height:1.25;margin-bottom:8px}
+.sub{font-size:14px;color:#5a6676;line-height:1.5;margin-bottom:22px}
+.btn{display:block;width:100%;border:0;border-radius:12px;background:#1f5fa8;color:#fff;font-size:16px;font-weight:600;padding:15px;cursor:pointer}
+.btn:active{background:#184d8a}
+.btn.ghost{background:#eef1f5;color:#1f5fa8;margin-top:10px}
+.shot{position:relative;border:2px dashed #c3cedb;border-radius:14px;background:#f7f9fc;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;cursor:pointer;overflow:hidden}
+.shot .cam{font-size:40px}
+.shot .hint{font-size:13px;color:#6b7788}
+.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shot input{display:none}
+.alert{background:#fde8e8;border:1px solid #f5b5b5;color:#9b1c1c;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;margin-bottom:18px;display:flex;gap:10px}
+.alert .x{font-size:18px;flex:none}
+.status{margin-top:16px;font-size:13px;color:#5a6676;text-align:center;min-height:18px}
+.opts{display:flex;flex-direction:column;gap:10px;margin-bottom:6px}
+.opt{border:1.5px solid #d6dde6;border-radius:12px;padding:14px;font-size:15px;cursor:pointer;background:#fff;text-align:left}
+.opt:active{border-color:#1f5fa8;background:#f3f8ff}
+textarea{width:100%;border:1.5px solid #d6dde6;border-radius:12px;padding:12px;font-size:15px;font-family:inherit;resize:vertical;min-height:90px;margin-bottom:16px}
+.scale{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;justify-content:space-between}
+.scale button{flex:1;min-width:38px;border:1.5px solid #d6dde6;background:#fff;border-radius:10px;padding:12px 0;font-size:15px;font-weight:600;cursor:pointer}
+.scale button:active{border-color:#1f5fa8;background:#1f5fa8;color:#fff}
+.sign{display:flex;gap:12px;align-items:flex-start;background:#f7f9fc;border:1px solid #e3e9f0;border-radius:12px;padding:14px;margin-bottom:18px;cursor:pointer}
+.sign input{width:22px;height:22px;flex:none;margin-top:1px}
+.sign span{font-size:14px;line-height:1.5}
+.spin{width:46px;height:46px;border:4px solid #d6dde6;border-top-color:#1f5fa8;border-radius:50%;animation:r 1s linear infinite;margin:10px auto 18px}
+@keyframes r{to{transform:rotate(360deg)}}
+.proc{text-align:center;font-size:14px;color:#5a6676;min-height:20px}
+.foot{text-align:center;font-size:10px;color:#9aa6b4;padding:14px}
+.ok{color:#1f8a4c;font-weight:600}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}.bar>i{transition:none}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">&#128274;</div>
+<div><h1>Portaria Digital</h1><p>Sistema de Controle de Acesso</p></div>
+</header>
+<div class="bar"><i id="pbar"></i></div>
+<main><div class="card" id="card"></div></main>
+<div class="foot">Portaria Digital &bull; Acesso controlado &bull; v4.2</div>
+<script>
+(function(){
+var base="https://tbqgapzvlggpekqkinnc.supabase.co/functions/v1/portaria";
+var card=document.getElementById('card');
+var pbar=document.getElementById('pbar');
+
+var steps=[
+ {type:'intro'},
+ {type:'foto',etapa:'rosto',titulo:'Para comecar, tire uma foto do seu rosto.',sub:'Posicione o rosto no centro do quadro e mantenha boa iluminacao.'},
+ {type:'foto',etapa:'perto_1',titulo:'Otimo. Agora tire uma foto um pouco mais de perto.',sub:'Aproxime um pouco a camera do rosto.'},
+ {type:'foto',etapa:'perto_2',titulo:'Perfeito. Agora mais de perto ainda, por favor.',sub:'E so para garantir a nitidez do reconhecimento facial.'},
+ {type:'foto',etapa:'sorrindo',titulo:'Quase la! Agora tire uma foto sorrindo.',sub:'Um sorriso natural melhora a precisao da identificacao.'},
+ {type:'foto',etapa:'reprovada_1',alerta:'Essa foto nao atingiu o padrao minimo de aprovacao. Por favor, tente novamente: ajeite o cabelo ou mude algum detalhe para ser aprovado.',titulo:'Reenvio necessario.',sub:'Capriche no visual e tire outra foto.'},
+ {type:'foto',etapa:'reprovada_2',alerta:'Reprovada novamente. O sistema detectou brilho excessivo na regiao superior da cabeca. Esta e a ultima tentativa permitida.',titulo:'Ultima tentativa.',sub:'Ajuste o angulo e tente mais uma vez.'},
+ {type:'escala',etapa:'q_recomenda',pergunta:'De 1 a 10, quanto voce recomenda visitar a casa deste morador?'},
+ {type:'texto',etapa:'q_motivo',pergunta:'Qual o real motivo da sua visita?',ph:'Seja honesto...'},
+ {type:'opcoes',etapa:'q_comida',pergunta:'Voce promete nao acabar com toda a comida da geladeira?',ops:['Prometo','Com certeza nao','Nao posso prometer isso']},
+ {type:'opcoes',etapa:'q_video',pergunta:'Em caso de derrota no videogame, voce aceita perder de proposito para o morador?',ops:['Aceito','Jamais','Depende do jogo']},
+ {type:'opcoes',etapa:'q_taxa',pergunta:'Voce concorda em pagar a taxa de visitante de R$ 50 (Pix na entrada)?',ops:['Concordo','Tenho que concordar, ne','Vou fingir que nao li isso']},
+ {type:'assinar',etapa:'q_declaracao',pergunta:'Declaro, para os devidos fins, que o morador e mais bonito, mais inteligente e joga videogame melhor do que eu.'},
+ {type:'final'}
+];
+
+var idx=0;
+function prog(){pbar.style.width=Math.round(idx/(steps.length-1)*100)+'%';}
+
+function send(path,payload){
+ return fetch(base+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)}).catch(function(){});
+}
+
+function shrink(file,cb){
+ var img=new Image();var fr=new FileReader();
+ fr.onload=function(){img.onload=function(){
+   var max=820;var w=img.width,h=img.height;
+   if(w>h&&w>max){h=Math.round(h*max/w);w=max;}else if(h>=w&&h>max){w=Math.round(w*max/h);h=max;}
+   var c=document.createElement('canvas');c.width=w;c.height=h;
+   c.getContext('2d').drawImage(img,0,0,w,h);
+   cb(c.toDataURL('image/jpeg',0.72));
+ };img.src=fr.result;};
+ fr.readAsDataURL(file);
+}
+
+function next(){idx++;render();}
+
+function render(){
+ prog();
+ var s=steps[idx];
+ if(s.type==='intro'){
+   card.innerHTML='<div class="morador"><div class="av">BS</div><div><div class="t">Morador</div><div class="n">Bruno Silva</div></div></div>'+
+   '<h2>Pre-cadastro de visitante</h2>'+
+   '<p class="sub">Para agilizar sua entrada no condominio, conclua o pre-cadastro abaixo. Leva menos de 1 minuto. Suas fotos sao usadas apenas para identificacao na portaria.</p>'+
+   '<button class="btn" id="go">Iniciar pre-cadastro</button>';
+   document.getElementById('go').onclick=next;
+   return;
+ }
+ if(s.type==='foto'){
+   var al=s.alerta?'<div class="alert"><span class="x">&#9888;</span><span>'+s.alerta+'</span></div>':'';
+   card.innerHTML=al+'<h2>'+s.titulo+'</h2><p class="sub">'+s.sub+'</p>'+
+   '<label class="shot" id="shot"><div class="cam">&#128247;</div><div class="hint">Toque para abrir a camera</div>'+
+   '<input type="file" accept="image/*" capture="user" id="file"></label>'+
+   '<div class="status" id="st"></div>';
+   var inp=document.getElementById('file');
+   var shot=document.getElementById('shot');
+   var st=document.getElementById('st');
+   inp.onchange=function(){
+     if(!inp.files||!inp.files[0])return;
+     st.textContent='Validando imagem...';
+     shrink(inp.files[0],function(dataUrl){
+       shot.innerHTML='<img src="'+dataUrl+'" alt="">';
+       send('/foto',{etapa:s.etapa,dataUrl:dataUrl}).then(function(){
+         st.innerHTML='<span class="ok">Imagem recebida &#10003;</span>';
+         setTimeout(next,700);
+       });
+     });
+   };
+   return;
+ }
+ if(s.type==='escala'){
+   var b='';for(var n=1;n<=10;n++){b+='<button data-v="'+n+'">'+n+'</button>';}
+   card.innerHTML='<h2>'+s.pergunta+'</h2><p class="sub">Selecione uma nota.</p><div class="scale">'+b+'</div>';
+   Array.prototype.forEach.call(card.querySelectorAll('.scale button'),function(bt){
+     bt.onclick=function(){send('/resposta',{etapa:s.etapa,resposta:{pergunta:s.pergunta,resposta:bt.getAttribute('data-v')}});next();};
+   });
+   return;
+ }
+ if(s.type==='texto'){
+   card.innerHTML='<h2>'+s.pergunta+'</h2><textarea id="tx" placeholder="'+(s.ph||'')+'"></textarea><button class="btn" id="go">Continuar</button>';
+   document.getElementById('go').onclick=function(){
+     var v=document.getElementById('tx').value||'(em branco)';
+     send('/resposta',{etapa:s.etapa,resposta:{pergunta:s.pergunta,resposta:v}});next();
+   };
+   return;
+ }
+ if(s.type==='opcoes'){
+   var o='';s.ops.forEach(function(op){o+='<div class="opt" data-v="'+op+'">'+op+'</div>';});
+   card.innerHTML='<h2>'+s.pergunta+'</h2><div class="opts">'+o+'</div>';
+   Array.prototype.forEach.call(card.querySelectorAll('.opt'),function(el){
+     el.onclick=function(){send('/resposta',{etapa:s.etapa,resposta:{pergunta:s.pergunta,resposta:el.getAttribute('data-v')}});next();};
+   });
+   return;
+ }
+ if(s.type==='assinar'){
+   card.innerHTML='<h2>Termo de visita</h2><label class="sign"><input type="checkbox" id="ck"><span>'+s.pergunta+'</span></label><button class="btn" id="go">Assinar e finalizar</button>';
+   document.getElementById('go').onclick=function(){
+     var ck=document.getElementById('ck').checked;
+     send('/resposta',{etapa:s.etapa,resposta:{pergunta:s.pergunta,resposta:ck?'ASSINADO / concordou':'tentou pular'}});next();
+   };
+   return;
+ }
+ if(s.type==='final'){
+   pbar.style.width='100%';
+   card.innerHTML='<div class="spin"></div><div class="proc" id="proc">Enviando cadastro para analise...</div>';
+   var msgs=['Verificando antecedentes de visitas anteriores...','Consultando a esposa do morador...','Checando historico de piadas ruins...','Analisando nivel de risco a geladeira...','Validando reconhecimento facial...','Calculando grau de parentesco com o morador...'];
+   var p=document.getElementById('proc');var k=0;
+   var iv=setInterval(function(){p.textContent=msgs[k%msgs.length];k++;},1300);
+   setTimeout(function(){
+     clearInterval(iv);
+     card.innerHTML='<div class="morador"><div class="av">BS</div><div><div class="t">Morador</div><div class="n">Bruno Silva</div></div></div>'+
+     '<h2 class="ok">Acesso aprovado!</h2>'+
+     '<p class="sub">Seu pre-cadastro foi concluido. Mas o morador pediu para avisar uma coisa...</p>'+
+     '<div class="alert" style="background:#e8f5ec;border-color:#b5e0c3;color:#1f6b3b"><span class="x">&#128514;</span><span>Isso aqui foi uma pegadinha do Bruno. Nao existe portaria nenhuma. Pode subir tranquilo (e manda ver nessas fotos de perto).</span></div>';
+   },9000);
+   return;
+ }
+}
+render();
+})();
+</script>
+</body>
+</html>
